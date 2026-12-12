@@ -1,0 +1,36 @@
+{{ template "chart.header" . }}
+{{ template "chart.deprecationWarning" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+## Components
+
+The chart deploys two apps from the same release:
+
+| Component | Image | Served at | Role |
+|-----------|-------|-----------|------|
+| portal | `image` | `/{basePath}` (and `/_rse` for assets) | Study pages, enrolment, tasks, device connections |
+| auth | `authApp.image` | `/{basePath}/auth` (and `/_rse_auth` for assets) | Login/consent UI, Hydra token hook, internal account API. The only component with Ory access. |
+
+- `backend.mode: direct` (default): the portal gets accounts, tokens and study records from the auth app's internal API, so no platform-backend is needed. `delegate` uses `backend.platformBackendUrl`.
+- The portal service keeps the release's full name, so Hydra's token hook URL (`http://<release>/{basePath}/api/token-hook`) keeps working; the portal forwards it to the auth app. Set `tokenHook.apiKey` to the secret Hydra sends.
+- The auth app's `/api/internal/*` is not reachable through the ingress; the portal calls the auth service directly with `internalApi.apiKey` (generated if empty).
+
+### Upgrading from 0.4.x
+
+- Images are now `radar-self-enrolment-ui-portal` and `radar-self-enrolment-ui-auth`. The auth image uses `image.tag` unless `authApp.image.tag` is set.
+- A `TOKEN_HOOK_API_KEY` passed through `deployment.extraEnv` must move to `tokenHook.apiKey`, because the auth app now checks it.
+- `gatewayUrl` and `managementportal_url` are no longer used.
+- Scheduling is read from `deployment.nodeSelector` / `deployment.tolerations` (not top-level keys); the auth app inherits them.
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+{{ template "chart.valuesSection" . }}

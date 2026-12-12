@@ -1,0 +1,150 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "radar-self-enrolment-ui.auth.fullname" . }}
+  namespace: {{ include "common.names.namespace" . | quote }}
+  labels: {{- include "radar-self-enrolment-ui.auth.labels" . | nindent 4 }}
+  {{- if .Values.commonAnnotations }}
+  annotations: {{- include "common.tplvalues.render" ( dict "value" .Values.commonAnnotations "context" $ ) | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.authApp.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels: {{- include "radar-self-enrolment-ui.auth.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "radar-self-enrolment-ui.auth.labels" . | nindent 8 }}
+        {{- with .Values.authApp.labels }}
+          {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        {{- with .Values.authApp.annotations }}
+          {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "radar-self-enrolment-ui.auth.imagePullSecrets" . | nindent 6 }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ .Values.deployment.terminationGracePeriodSeconds }}
+      containers:
+        - name: auth
+          image: {{ template "radar-self-enrolment-ui.auth.image" . }}
+          imagePullPolicy: {{ .Values.authApp.image.pullPolicy | quote }}
+          env:
+          # Served at {basePath}/auth (where the Hydra/Kratos UI URLs point)
+          - name: NEXT_PUBLIC_BASEPATH
+            value: {{ include "radar-self-enrolment-ui.basePath" . | quote }}
+
+          # Kratos
+          - name: KRATOS_URL
+            value: {{ .Values.kratos.internalUrl | quote }}
+          - name: KRATOS_ADMIN_URL
+            value: {{ .Values.kratos.adminUrl | quote }}
+
+          # Hydra
+          - name: HYDRA_ADMIN_URL
+            value: {{ .Values.hydra.adminUrl | quote }}
+          - name: HYDRA_PUBLIC_URL
+            value: {{ .Values.hydra.internalUrl | quote }}
+          - name: NEXT_PUBLIC_HYDRA_PUBLIC_URL
+            value: {{ tpl .Values.hydra.browserUrl . | quote }}
+          {{- with .Values.keto.readUrl }}
+          - name: KETO_READ_URL
+            value: {{ . | quote }}
+          {{- end }}
+
+          # First-party OAuth clients (ARMT, PRMT, SEP)
+          - name: ARMT_CLIENT_ID
+            value: {{ .Values.auth.armt.clientId | quote }}
+          - name: ARMT_CLIENT_SECRET
+            value: {{ .Values.auth.armt.clientSecret | quote }}
+          - name: PRMT_CLIENT_ID
+            value: {{ .Values.auth.prmt.clientId | quote }}
+          - name: PRMT_CLIENT_SECRET
+            value: {{ .Values.auth.prmt.clientSecret | quote }}
+          - name: SEP_CLIENT_ID
+            value: {{ .Values.auth.sep.clientId | quote }}
+          - name: SEP_CLIENT_SECRET
+            value: {{ .Values.auth.sep.clientSecret | quote }}
+          - name: NEXT_PUBLIC_ARMT_REDIRECT_URI
+            value: {{ tpl .Values.auth.armt.redirectUri . | quote }}
+          - name: NEXT_PUBLIC_PRMT_REDIRECT_URI
+            value: {{ tpl .Values.auth.prmt.redirectUri . | quote }}
+          - name: NEXT_PUBLIC_SEP_REDIRECT_URI
+            value: {{ tpl .Values.auth.sep.redirectUri . | quote }}
+
+          # Shared with the portal (internal account API)
+          - name: INTERNAL_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: {{ include "radar-self-enrolment-ui.secretname" . }}
+                key: internalApiKey
+          # Hydra token hook secret; absent when the hook is not used
+          - name: TOKEN_HOOK_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: {{ include "radar-self-enrolment-ui.secretname" . }}
+                key: tokenHookApiKey
+                optional: true
+          {{- if .Values.authApp.extraEnv }}
+            {{- toYaml .Values.authApp.extraEnv | nindent 10 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          {{- if .Values.livenessProbe.enabled }}
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.livenessProbe.successThreshold }}
+            failureThreshold: {{ .Values.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.readinessProbe.successThreshold }}
+            failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.startupProbe.enabled }}
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: {{ .Values.startupProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.startupProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.startupProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.startupProbe.successThreshold }}
+            failureThreshold: {{ .Values.startupProbe.failureThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.authApp.resources | nindent 12 }}
+          {{- if .Values.securityContext }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- end }}
+      {{- /* Scheduling defaults to the portal's */}}
+      {{- with (.Values.authApp.nodeSelector | default .Values.deployment.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (.Values.authApp.affinity | default .Values.affinity) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (.Values.authApp.tolerations | default .Values.deployment.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}

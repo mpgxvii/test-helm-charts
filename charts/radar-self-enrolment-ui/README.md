@@ -1,12 +1,30 @@
-
-
 # radar-self-enrolment-ui
 
-![Version: 0.4.1](https://img.shields.io/badge/Version-0.4.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0](https://img.shields.io/badge/AppVersion-0.1.0-informational?style=flat-square)
+![Version: 0.5.0](https://img.shields.io/badge/Version-0.5.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0](https://img.shields.io/badge/AppVersion-0.1.0-informational?style=flat-square)
 
 A Helm chart for RADAR-base Self Enrolment UI
 
 **Homepage:** <https://radar-base.org>
+
+## Components
+
+The chart deploys two apps from the same release:
+
+| Component | Image | Served at | Role |
+|-----------|-------|-----------|------|
+| portal | `image` | `/{basePath}` (and `/_rse` for assets) | Study pages, enrolment, tasks, device connections |
+| auth | `authApp.image` | `/{basePath}/auth` (and `/_rse_auth` for assets) | Login/consent UI, Hydra token hook, internal account API. The only component with Ory access. |
+
+- `backend.mode: direct` (default): the portal gets accounts, tokens and study records from the auth app's internal API, so no platform-backend is needed. `delegate` uses `backend.platformBackendUrl`.
+- The portal service keeps the release's full name, so Hydra's token hook URL (`http://<release>/{basePath}/api/token-hook`) keeps working; the portal forwards it to the auth app. Set `tokenHook.apiKey` to the secret Hydra sends.
+- The auth app's `/api/internal/*` is not reachable through the ingress; the portal calls the auth service directly with `internalApi.apiKey` (generated if empty).
+
+### Upgrading from 0.4.x
+
+- Images are now `radar-self-enrolment-ui-portal` and `radar-self-enrolment-ui-auth`. The auth image uses `image.tag` unless `authApp.image.tag` is set.
+- A `TOKEN_HOOK_API_KEY` passed through `deployment.extraEnv` must move to `tokenHook.apiKey`, because the auth app now checks it.
+- `gatewayUrl` and `managementportal_url` are no longer used.
+- Scheduling is read from `deployment.nodeSelector` / `deployment.tolerations` (not top-level keys); the auth app inherits them.
 
 ## Maintainers
 
@@ -29,109 +47,123 @@ A Helm chart for RADAR-base Self Enrolment UI
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| server_name | string | `"localhost"` | Hostname for the Self-Enrolment Portal service |
-| replicaCount | int | `1` | Number of replicas in deployment |
-| revisionHistoryLimit | int | `5` | Number of revisions kept in history |
-| image.registry | string | `"ghcr.io"` | Image registry |
-| image.repository | string | `"radar-base/radar-self-enrolment-ui"` | Image repository |
-| image.tag | string | `nil` | Image tag (immutable tags are recommended) Overrides the image tag whose default is the chart appVersion. |
+| advertised_protocol | string | `"https"` | The protocol in URIs (https, http) |
+| affinity | object | `{}` |  |
+| auth.armt.clientId | string | `"aRMT"` |  |
+| auth.armt.clientSecret | string | `""` |  |
+| auth.armt.redirectUri | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/connect/armt"` |  |
+| auth.prmt.clientId | string | `"pRMT"` |  |
+| auth.prmt.clientSecret | string | `""` |  |
+| auth.prmt.redirectUri | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/connect/prmt"` |  |
+| auth.sep.clientId | string | `"SEP"` |  |
+| auth.sep.clientSecret | string | `""` |  |
+| auth.sep.redirectUri | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/connect/sep"` |  |
+| authApp | object | `{"affinity":{},"annotations":{},"extraEnv":null,"image":{"digest":"","pullPolicy":"IfNotPresent","pullSecrets":[],"registry":"ghcr.io","repository":"radar-base/radar-self-enrolment-ui-auth","tag":null},"labels":{},"networkpolicy":{"egress":[{"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"kratos"}}},{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"hydra"}}},{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"keto"}}}]},{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}},"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]}],"ingress":[{"from":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"ingress-nginx"}}},{"podSelector":{"matchLabels":{"app.kubernetes.io/instance":"{{ .Release.Name }}","app.kubernetes.io/name":"{{ include \"radar-self-enrolment-ui.name\" . }}"}}}]}],"policyTypes":["Ingress","Egress"]},"nodeSelector":{},"replicaCount":1,"resources":{},"service":{"name":"http","port":80,"type":"ClusterIP"},"tolerations":[]}` | Auth app deployment (served at {basePath}/auth) |
+| authApp.extraEnv | string | `nil` | Extra env for the auth container (Kubernetes format) |
+| authApp.image.tag | string | `nil` | Defaults to image.tag (the portal's), then the chart appVersion |
+| authApp.networkpolicy | object | ingress from ingress-nginx and the portal; egress to Kratos, Hydra, Keto and DNS | Network policy for the auth app |
+| authApp.nodeSelector | object | `{}` | Scheduling; each defaults to the portal's (deployment.nodeSelector, deployment.tolerations, affinity) |
+| backend | object | `{"mode":"direct","platformBackendUrl":""}` | How the portal reaches accounts, tokens and study records |
+| backend.mode | string | `"direct"` | direct: via the auth app (no platform-backend needed); delegate: via platform-backend |
+| backend.platformBackendUrl | string | `""` | Platform backend API. Required for mode=delegate. With mode=direct it is optional and only used to check whether a study accepts enrolment. |
+| basePath | string | `"study"` |  |
+| config.csrfCookieName | string | `"radar_csrf"` |  |
+| config.secrets | object | `{}` |  |
+| customLivenessProbe | object | `{}` | Custom livenessProbe that overrides the default one |
+| customReadinessProbe | object | `{}` | Custom readinessProbe that overrides the default one |
+| customStartupProbe | object | `{}` | Custom startupProbe that overrides the default one |
+| deployment.annotations | object | `{}` |  |
+| deployment.automountServiceAccountToken | bool | `false` |  |
+| deployment.dnsConfig | object | `{}` | Configure pod dnsConfig. |
+| deployment.extraEnv | string | `nil` | Array of extra envs to be passed to the deployment. Kubernetes format is expected - name: FOO   value: BAR |
+| deployment.extraVolumeMounts | list | `[]` |  |
+| deployment.extraVolumes | list | `[]` | If you want to mount external volume For example, mount a secret containing Certificate root CA to verify database TLS connection. |
+| deployment.labels | object | `{}` |  |
+| deployment.nodeSelector | object | `{}` | Node labels for pod assignment. |
+| deployment.resources | object | `{}` |  |
+| deployment.terminationGracePeriodSeconds | int | `60` |  |
+| deployment.tolerations | list | `[]` | Configure node tolerations. |
+| deployment.topologySpreadConstraints | list | `[]` | Configure pod topologySpreadConstraints. |
+| disable_tls | bool | `false` | Reconfigure Ingress to not force TLS |
+| fullnameOverride | string | `""` | String to fully override radar-self-enrolment-ui.fullname template with a string |
+| github.authToken | string | `""` |  |
+| github.repository | string | `"radar-self-enrolment-definitions"` |  |
+| hpa.enabled | bool | `false` | Enable HPA |
+| hpa.maxReplicas | int | `5` | Maximum number of replicas |
+| hpa.targetCPU | int | `80` | Target CPU utilization percentage |
+| hpa.targetMemory | string | `nil` | Target Memory utilization percentage |
+| hydra.adminUrl | string | `"http://radar-hydra-admin:4445/admin"` |  |
+| hydra.browserUrl | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra"` |  |
+| hydra.internalUrl | string | `"http://radar-hydra-public:4444"` |  |
+| image | object | `{"digest":"","pullPolicy":"IfNotPresent","pullSecrets":[],"registry":"ghcr.io","repository":"radar-base/radar-self-enrolment-ui-portal","tag":null}` | Portal image |
 | image.digest | string | `""` | Image digest in the way sha256:aa.... Please note this parameter, if set, will override the tag |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | image.pullSecrets | list | `[]` | Optionally specify an array of imagePullSecrets. Secrets must be manually created in the namespace. e.g: pullSecrets:   - myRegistryKeySecretName  |
-| nameOverride | string | `""` | String to partially override radar-self-enrolment-ui.fullname template with a string (will prepend the release name) |
-| fullnameOverride | string | `""` | String to fully override radar-self-enrolment-ui.fullname template with a string |
-| config.csrfCookieName | string | `"radar_csrf"` |  |
-| config.secrets | object | `{}` |  |
-| service.type | string | `"ClusterIP"` |  |
-| service.loadBalancerIP | string | `""` | The load balancer IP |
-| service.nodePort | string | `""` |  |
-| service.port | int | `80` |  |
-| service.name | string | `"http"` | The service port name. Useful to set a custom service port name if it must follow a scheme (e.g. Istio) |
-| secret.enabled | bool | `true` | switch to false to prevent creating the secret |
-| secret.nameOverride | string | `""` | Provide custom name of existing secret, or custom name of secret to be created |
-| secret.secretAnnotations | object | `{"helm.sh/hook":"pre-install, pre-upgrade","helm.sh/hook-delete-policy":"before-hook-creation","helm.sh/hook-weight":"0","helm.sh/resource-policy":"keep"}` | Annotations to be added to secret. Annotations are added only when secret is being created. Existing secret will not be modified. |
-| secret.hashSumEnabled | bool | `true` | switch to false to prevent checksum annotations being maintained and propagated to the pods |
-| disable_tls | bool | `false` | Reconfigure Ingress to not force TLS |
-| advertised_protocol | string | `"https"` | The protocol in URIs (https, http) |
-| ingress.enabled | bool | `true` | Enable ingress controller resource |
+| image.registry | string | `"ghcr.io"` | Image registry |
+| image.repository | string | `"radar-base/radar-self-enrolment-ui-portal"` | Image repository |
+| image.tag | string | `nil` | Image tag (immutable tags are recommended) Overrides the image tag whose default is the chart appVersion. |
+| ingress.additionalPaths | list | `[]` | Additional paths to route to this service (e.g. /_next for static assets) |
 | ingress.annotations | object | check values.yaml | Annotations that define default ingress class, certificate issuer |
-| ingress.path | string | `"/kratos-ui(/|$)(.*)"` | Path within the url structure |
-| ingress.pathType | string | `"ImplementationSpecific"` | Ingress Path type |
-| ingress.ingressClassName | string | `"nginx"` | IngressClass that will be be used to implement the Ingress (Kubernetes 1.18+) |
+| ingress.enabled | bool | `true` | Enable ingress controller resource |
 | ingress.hosts | list | `["{{ .Values.server_name }}"]` | Hosts to accept requests from |
+| ingress.ingressClassName | string | `"nginx"` | IngressClass that will be be used to implement the Ingress (Kubernetes 1.18+) |
 | ingress.tls.secretName | string | `"radar-base-tls"` | TLS Secret Name |
-| securityContext.capabilities.drop[0] | string | `"ALL"` |  |
-| securityContext.readOnlyRootFilesystem | bool | `false` |  |
-| securityContext.runAsNonRoot | bool | `true` |  |
-| securityContext.runAsUser | int | `10000` |  |
-| securityContext.runAsGroup | int | `10000` |  |
-| securityContext.allowPrivilegeEscalation | bool | `false` |  |
-| securityContext.privileged | bool | `false` |  |
-| securityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
-| securityContext.seLinuxOptions.level | string | `"s0:c123,c456"` |  |
-| podSecurityContext.fsGroupChangePolicy | string | `"OnRootMismatch"` |  |
-| podSecurityContext.runAsNonRoot | bool | `true` |  |
-| podSecurityContext.runAsUser | int | `10000` |  |
-| podSecurityContext.fsGroup | int | `10000` |  |
-| podSecurityContext.runAsGroup | int | `10000` |  |
-| podSecurityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
-| deployment.resources | object | `{}` |  |
-| deployment.extraEnv | list | `[]` | Array of extra envs to be passed to the deployment. Kubernetes format is expected - name: FOO   value: BAR |
-| deployment.extraVolumes | list | `[]` | If you want to mount external volume For example, mount a secret containing Certificate root CA to verify database TLS connection. |
-| deployment.extraVolumeMounts | list | `[]` |  |
-| deployment.nodeSelector | object | `{}` | Node labels for pod assignment. |
-| deployment.tolerations | list | `[]` | Configure node tolerations. |
-| deployment.topologySpreadConstraints | list | `[]` | Configure pod topologySpreadConstraints. |
-| deployment.dnsConfig | object | `{}` | Configure pod dnsConfig. |
-| deployment.labels | object | `{}` |  |
-| deployment.annotations | object | `{}` |  |
-| deployment.automountServiceAccountToken | bool | `false` |  |
-| deployment.terminationGracePeriodSeconds | int | `60` |  |
-| affinity | object | `{}` |  |
-| customLivenessProbe | object | `{}` | Custom livenessProbe that overrides the default one |
+| internalApi | object | `{"apiKey":""}` | Shared key the portal uses for the auth app's /api/internal/* API. Generated and kept in the chart secret when empty. |
+| keto.readUrl | string | `""` |  |
+| kratos.adminUrl | string | `"http://radar-kratos-admin/admin"` |  |
+| kratos.internalUrl | string | `"http://radar-kratos-public:80"` |  |
 | livenessProbe.enabled | bool | `false` | Enable livenessProbe |
+| livenessProbe.failureThreshold | int | `3` | Failure threshold for livenessProbe |
 | livenessProbe.initialDelaySeconds | int | `5` | Initial delay seconds for livenessProbe |
 | livenessProbe.periodSeconds | int | `30` | Period seconds for livenessProbe |
-| livenessProbe.timeoutSeconds | int | `5` | Timeout seconds for livenessProbe |
 | livenessProbe.successThreshold | int | `1` | Success threshold for livenessProbe |
-| livenessProbe.failureThreshold | int | `3` | Failure threshold for livenessProbe |
-| customReadinessProbe | object | `{}` | Custom readinessProbe that overrides the default one |
+| livenessProbe.timeoutSeconds | int | `5` | Timeout seconds for livenessProbe |
+| nameOverride | string | `""` | String to partially override radar-self-enrolment-ui.fullname template with a string (will prepend the release name) |
+| networkpolicy | object | check `values.yaml` | Network policy defines who can access this application and who this applications has access to |
+| podDisruptionBudget.enabled | bool | `false` | Enable Pod Disruption Budget |
+| podDisruptionBudget.maxUnavailable | string | `nil` | Maximum number of pods that can be unavailable during disruptions |
+| podDisruptionBudget.minAvailable | int | `1` | Minimum number of pods that must be available during disruptions |
+| podSecurityContext.fsGroup | int | `10000` |  |
+| podSecurityContext.fsGroupChangePolicy | string | `"OnRootMismatch"` |  |
+| podSecurityContext.runAsGroup | int | `10000` |  |
+| podSecurityContext.runAsNonRoot | bool | `true` |  |
+| podSecurityContext.runAsUser | int | `10000` |  |
+| podSecurityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
 | readinessProbe.enabled | bool | `false` | Enable readinessProbe |
+| readinessProbe.failureThreshold | int | `3` | Failure threshold for readinessProbe |
 | readinessProbe.initialDelaySeconds | int | `5` | Initial delay seconds for readinessProbe |
 | readinessProbe.periodSeconds | int | `30` | Period seconds for readinessProbe |
-| readinessProbe.timeoutSeconds | int | `10` | Timeout seconds for readinessProbe |
 | readinessProbe.successThreshold | int | `1` | Success threshold for readinessProbe |
-| readinessProbe.failureThreshold | int | `3` | Failure threshold for readinessProbe |
-| customStartupProbe | object | `{}` | Custom startupProbe that overrides the default one |
+| readinessProbe.timeoutSeconds | int | `10` | Timeout seconds for readinessProbe |
+| replicaCount | int | `1` | Number of replicas in deployment |
+| rest_sources_auth.backendUrl | string | `"http://radar-rest-sources-backend:8080/rest-sources/backend"` |  |
+| rest_sources_auth.frontendUrl | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/rest-sources/authorizer/"` |  |
+| revisionHistoryLimit | int | `5` | Number of revisions kept in history |
+| secret.enabled | bool | `true` | switch to false to prevent creating the secret |
+| secret.hashSumEnabled | bool | `true` | switch to false to prevent checksum annotations being maintained and propagated to the pods |
+| secret.nameOverride | string | `""` | Provide custom name of existing secret, or custom name of secret to be created |
+| secret.secretAnnotations | object | `{"helm.sh/hook":"pre-install, pre-upgrade","helm.sh/hook-delete-policy":"before-hook-creation","helm.sh/hook-weight":"0","helm.sh/resource-policy":"keep"}` | Annotations to be added to secret. Annotations are added only when secret is being created. Existing secret will not be modified. |
+| securityContext.allowPrivilegeEscalation | bool | `false` |  |
+| securityContext.capabilities.drop[0] | string | `"ALL"` |  |
+| securityContext.privileged | bool | `false` |  |
+| securityContext.readOnlyRootFilesystem | bool | `false` |  |
+| securityContext.runAsGroup | int | `10000` |  |
+| securityContext.runAsNonRoot | bool | `true` |  |
+| securityContext.runAsUser | int | `10000` |  |
+| securityContext.seLinuxOptions.level | string | `"s0:c123,c456"` |  |
+| securityContext.seccompProfile.type | string | `"RuntimeDefault"` |  |
+| server_name | string | `"localhost"` | Hostname for the Self-Enrolment Portal service |
+| service.loadBalancerIP | string | `""` | The load balancer IP |
+| service.name | string | `"http"` | The service port name. Useful to set a custom service port name if it must follow a scheme (e.g. Istio) |
+| service.nodePort | string | `""` |  |
+| service.port | int | `80` |  |
+| service.type | string | `"ClusterIP"` |  |
 | startupProbe.enabled | bool | `false` | Enable startupProbe |
+| startupProbe.failureThreshold | int | `30` | Failure threshold for startupProbe |
 | startupProbe.initialDelaySeconds | int | `5` | Initial delay seconds for startupProbe |
 | startupProbe.periodSeconds | int | `10` | Period seconds for startupProbe |
-| startupProbe.timeoutSeconds | int | `10` | Timeout seconds for startupProbe |
 | startupProbe.successThreshold | int | `1` | Success threshold for startupProbe |
-| startupProbe.failureThreshold | int | `30` | Failure threshold for startupProbe |
-| networkpolicy | object | check `values.yaml` | Network policy defines who can access this application and who this applications has access to |
-| basePath | string | `"study"` | Base path for the application (used by BASEPATH and NEXT_PUBLIC_BASEPATH) |
-| auth.armt.clientId | string | `"aRMT"` | Client ID for ARMT authentication |
-| auth.armt.clientSecret | string | `""` | Client secret for ARMT authentication |
-| auth.armt.redirectUri | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/connect/armt"` | Public redirect URI for ARMT client |
-| auth.prmt.clientId | string | `"pRMT"` | Client ID for PRMT authentication |
-| auth.prmt.clientSecret | string | `""` | Client secret for PRMT authentication |
-| auth.prmt.redirectUri | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/connect/prmt"` | Public redirect URI for PRMT client |
-| auth.sep.clientId | string | `"SEP"` | Client ID for SEP authentication |
-| auth.sep.clientSecret | string | `""` | Client secret for SEP authentication |
-| auth.sep.redirectUri | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/connect/sep"` | Public redirect URI for SEP client |
-| kratos.internalUrl | string | `"http://kratos-public:80"` | Internal ORY Kratos URL used by the UI |
-| kratos.adminUrl | string | `"http://kratos-admin/admin"` | ORY Kratos admin URL |
-| hydra.internalUrl | string | `"http://hydra-public:4444"` | Internal ORY Hydra public URL used by the UI |
-| hydra.adminUrl | string | `"http://hydra-admin:4445/admin"` | ORY Hydra admin URL |
-| hydra.browserUrl | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra"` | Externally accessible ORY Hydra public URL (NEXT_PUBLIC_HYDRA_PUBLIC_URL) |
-| rest_sources_auth.backendUrl | string | `"http://radar-rest-sources-backend:8080/rest-sources/backend"` | Internal REST Sources Authorizer backend URL |
-| rest_sources_auth.frontendUrl | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/rest-sources/authorizer/"` | Public REST Sources Authorizer frontend URL |
-| github.authToken | string | `""` | GitHub authentication token for API access (leave empty if not used) |
-| gatewayUrl | string | `"http://radar-gateway:8080"` | RADAR Gateway service URL |
-| studyDefinitionRepository | string | `"GITHUB"` | Study definition repository provider (`GITHUB` or `LOCAL`) |
-| managementportal_url | string | `"http://management-portal:8080/managementportal"` | Base URL of Management Portal used for configuration (MP_CONFIG_BASE_URL) |
+| startupProbe.timeoutSeconds | int | `10` | Timeout seconds for startupProbe |
+| studyDefinitionRepository | string | `"LOCAL"` |  |
 | test.busybox | object | `{"repository":"busybox","tag":1}` | use a busybox image from another repository |
-
-----------------------------------------------
-Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)
+| tokenHook | object | `{"apiKey":""}` | Hydra token hook. Hydra calls {basePath}/api/token-hook on the portal service, which forwards to the auth app. Set apiKey to the secret Hydra's token_hook config sends; leave empty if Hydra does not use a token hook. |

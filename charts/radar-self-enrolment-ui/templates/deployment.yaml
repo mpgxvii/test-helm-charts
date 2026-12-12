@@ -38,73 +38,40 @@ spec:
           image: {{ template "radar-self-enrolment-ui.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           env:
-          # Kratos configuration
-          - name: KRATOS_INTERNAL_URL
-            value: {{ .Values.kratos.internalUrl | quote }}
-          - name: KRATOS_ADMIN_URL
-            value: {{ .Values.kratos.adminUrl | quote }}
+          # Base path prefix (runtime, used by middleware and withBasePath)
+          - name: NEXT_PUBLIC_BASEPATH
+            value: {{ include "radar-self-enrolment-ui.basePath" . | quote }}
 
-          # Hydra configuration
-          - name: HYDRA_ADMIN_URL
-            value: {{ .Values.hydra.adminUrl | quote }}
-          - name: HYDRA_PUBLIC_URL
-            value: {{ .Values.hydra.internalUrl | quote }}
-          - name: NEXT_PUBLIC_HYDRA_PUBLIC_URL
-            value: {{ tpl .Values.hydra.browserUrl . | quote }}
+          # Backend mode: direct (auth app internal API) or delegate (platform-backend)
+          - name: BACKEND_MODE
+            value: {{ .Values.backend.mode | quote }}
+          {{- with .Values.backend.platformBackendUrl }}
+          - name: PLATFORM_BACKEND_URL
+            value: {{ tpl . $ | quote }}
+          {{- end }}
 
-          # REST source authorizer
+          # Auth app: internal account API, and target of the forwarded token hook
+          - name: AUTH_INTERNAL_URL
+            value: {{ include "radar-self-enrolment-ui.auth.internalUrl" . | quote }}
+          - name: INTERNAL_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: {{ include "radar-self-enrolment-ui.secretname" . }}
+                key: internalApiKey
+
+          # REST source authorizer (device connections)
           - name: RSA_BACKEND_URL
             value: {{ .Values.rest_sources_auth.backendUrl | quote }}
           - name: RSA_FRONTEND_URL
             value: {{ tpl .Values.rest_sources_auth.frontendUrl . | quote }}
 
-          # Base path prefix (runtime, used by middleware and withBasePath)
-          - name: NEXT_PUBLIC_BASEPATH
-            value: {{ printf "/%s" .Values.basePath | quote }}
-
-          # Authentication clients (ARMT, PRMT, SEP)
-          - name: ARMT_CLIENT_ID
-            value: {{ .Values.auth.armt.clientId | quote }}
-          - name: ARMT_CLIENT_SECRET
-            value: {{ .Values.auth.armt.clientSecret | quote }}
-          - name: PRMT_CLIENT_ID
-            value: {{ .Values.auth.prmt.clientId | quote }}
-          - name: PRMT_CLIENT_SECRET
-            value: {{ .Values.auth.prmt.clientSecret | quote }}
-          - name: SEP_CLIENT_ID
-            value: {{ .Values.auth.sep.clientId | quote }}
-          - name: SEP_CLIENT_SECRET
-            value: {{ .Values.auth.sep.clientSecret | quote }}
-
-          # Public redirect URIs
-          - name: NEXT_PUBLIC_ARMT_REDIRECT_URI
-            value: {{ tpl .Values.auth.armt.redirectUri . | quote }}
-          - name: NEXT_PUBLIC_PRMT_REDIRECT_URI
-            value: {{ tpl .Values.auth.prmt.redirectUri . | quote }}
-          - name: NEXT_PUBLIC_SEP_REDIRECT_URI
-            value: {{ tpl .Values.auth.sep.redirectUri . | quote }}
-
-          # GitHub and backend configuration
-          - name: GITHUB_AUTH_TOKEN
-            value: {{ .Values.github.authToken | quote }}
-          - name: GATEWAY_URL
-            value: {{ .Values.gatewayUrl | quote }}
+          # Study definitions
           - name: STUDY_DEFINITION_REPOSITORY
             value: {{ .Values.studyDefinitionRepository | quote }}
-          - name: MP_CONFIG_BASE_URL
-            value: {{ .Values.managementportal_url | quote }}
-          - name: COOKIE_SECRET
-            valueFrom:
-              secretKeyRef:
-                name: {{ include "radar-self-enrolment-ui.secretname" . }}
-                key: secretsCookie
-          - name: CSRF_COOKIE_SECRET
-            valueFrom:
-              secretKeyRef:
-                name: {{ include "radar-self-enrolment-ui.secretname" . }}
-                key: secretsCSRFCookie
-          - name: CSRF_COOKIE_NAME
-            value: {{ .Values.config.csrfCookieName | quote }}
+          - name: GITHUB_AUTH_TOKEN
+            value: {{ .Values.github.authToken | quote }}
+          - name: GITHUB_REPO_NAME
+            value: {{ .Values.github.repository | quote }}
           {{- if .Values.deployment.extraEnv }}
             {{- toYaml .Values.deployment.extraEnv | nindent 10 }}
           {{- end }}
@@ -121,7 +88,7 @@ spec:
           {{- else if .Values.livenessProbe.enabled }}
           livenessProbe:
             httpGet:
-              path: /health/alive
+              path: /api/health
               port: http
             initialDelaySeconds: {{ .Values.livenessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
@@ -134,7 +101,7 @@ spec:
           {{- else if .Values.readinessProbe.enabled }}
           readinessProbe:
             httpGet:
-              path: /health/ready
+              path: /api/health
               port: http
             initialDelaySeconds: {{ .Values.readinessProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
@@ -147,7 +114,7 @@ spec:
           {{- else if .Values.startupProbe.enabled }}
           startupProbe:
             httpGet:
-              path: /health/ready
+              path: /api/health
               port: http
             initialDelaySeconds: {{ .Values.startupProbe.initialDelaySeconds }}
             periodSeconds: {{ .Values.startupProbe.periodSeconds }}

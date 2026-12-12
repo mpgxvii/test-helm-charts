@@ -1,7 +1,7 @@
 {{- if .Values.ingress.enabled -}}
 {{- $hosts := .Values.ingress.hosts -}}
 {{- $svcPort := .Values.service.port -}}
-{{- $basePath := printf "/%s" .Values.basePath -}}
+{{- $basePath := include "radar-self-enrolment-ui.basePath" . -}}
 {{- if semverCompare ">=1.19-0" .Capabilities.KubeVersion.GitVersion -}}
 apiVersion: networking.k8s.io/v1
 {{- else -}}
@@ -32,11 +32,24 @@ spec:
     - host: {{ tpl . $ | quote }}
       http:
         paths:
+          # Auth app: login/consent UI and its API; Hydra and Kratos UI URLs point here
+          - path: {{ printf "%s/auth" $basePath | quote }}
+            {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
+            pathType: Prefix
+            {{- end }}
+            backend: {{- include "common.ingress.backend" (dict "serviceName" (include "radar-self-enrolment-ui.auth.fullname" $) "servicePort" "http" "context" $) | nindent 14 }}
           - path: {{ $basePath | quote }}
             {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
             pathType: Prefix
             {{- end }}
             backend: {{- include "common.ingress.backend" (dict "serviceName" (include "common.names.fullname" $) "servicePort" "http" "context" $) | nindent 14 }}
+          # Auth app static assets (ASSET_PREFIX in its image), independent of basePath
+          - path: "/_rse_auth"
+            {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
+            pathType: Prefix
+            {{- end }}
+            backend: {{- include "common.ingress.backend" (dict "serviceName" (include "radar-self-enrolment-ui.auth.fullname" $) "servicePort" "http" "context" $) | nindent 14 }}
+          # Portal static assets
           - path: "/_rse"
             {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
             pathType: Prefix
