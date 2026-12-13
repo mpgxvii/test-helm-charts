@@ -1,6 +1,6 @@
 # radar-self-enrolment-ui
 
-![Version: 0.5.0](https://img.shields.io/badge/Version-0.5.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0](https://img.shields.io/badge/AppVersion-0.1.0-informational?style=flat-square)
+![Version: 0.5.1](https://img.shields.io/badge/Version-0.5.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.1.0](https://img.shields.io/badge/AppVersion-0.1.0-informational?style=flat-square)
 
 A Helm chart for RADAR-base Self Enrolment UI
 
@@ -17,6 +17,7 @@ The chart deploys two apps from the same release:
 
 - `backend.mode: direct` (default): the portal gets accounts, tokens and study records from the auth app's internal API, so no platform-backend is needed. `delegate` uses `backend.platformBackendUrl`.
 - The portal service keeps the release's full name, so Hydra's token hook URL (`http://<release>/{basePath}/api/token-hook`) keeps working; the portal forwards it to the auth app. Set `tokenHook.apiKey` to the secret Hydra sends.
+- Routing uses the Ingress, or Gateway API HTTPRoutes with `gatewayAPI.enabled` (same paths; attaches to `gatewayAPI.parentRef`, default `radar-base-k8s-gateway`).
 - The auth app's `/api/internal/*` is not reachable through the ingress; the portal calls the auth service directly with `internalApi.apiKey` (generated if empty).
 
 ### Upgrading from 0.4.x
@@ -58,7 +59,7 @@ The chart deploys two apps from the same release:
 | auth.sep.clientId | string | `"SEP"` |  |
 | auth.sep.clientSecret | string | `""` |  |
 | auth.sep.redirectUri | string | `"{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/connect/sep"` |  |
-| authApp | object | `{"affinity":{},"annotations":{},"extraEnv":null,"image":{"digest":"","pullPolicy":"IfNotPresent","pullSecrets":[],"registry":"ghcr.io","repository":"radar-base/radar-self-enrolment-ui-auth","tag":null},"labels":{},"networkpolicy":{"egress":[{"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"kratos"}}},{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"hydra"}}},{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"keto"}}}]},{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}},"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]}],"ingress":[{"from":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"ingress-nginx"}}},{"podSelector":{"matchLabels":{"app.kubernetes.io/instance":"{{ .Release.Name }}","app.kubernetes.io/name":"{{ include \"radar-self-enrolment-ui.name\" . }}"}}}]}],"policyTypes":["Ingress","Egress"]},"nodeSelector":{},"replicaCount":1,"resources":{},"service":{"name":"http","port":80,"type":"ClusterIP"},"tolerations":[]}` | Auth app deployment (served at {basePath}/auth) |
+| authApp | object | `{"affinity":{},"annotations":{},"extraEnv":null,"image":{"digest":"","pullPolicy":"IfNotPresent","pullSecrets":[],"registry":"ghcr.io","repository":"radar-base/radar-self-enrolment-ui-auth","tag":null},"labels":{},"networkpolicy":{"egress":[{"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"kratos"}}},{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"hydra"}}},{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"keto"}}}]},{"ports":[{"port":53,"protocol":"UDP"},{"port":53,"protocol":"TCP"}],"to":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}},"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]}],"ingress":[{"from":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"{{ .Release.Namespace }}"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"ingress-nginx"}}},{"namespaceSelector":{},"podSelector":{"matchLabels":{"gateway.networking.k8s.io/gateway-name":"{{ .Values.gatewayAPI.parentRef.name }}"}}},{"podSelector":{"matchLabels":{"app.kubernetes.io/instance":"{{ .Release.Name }}","app.kubernetes.io/name":"{{ include \"radar-self-enrolment-ui.name\" . }}"}}}]}],"policyTypes":["Ingress","Egress"]},"nodeSelector":{},"replicaCount":1,"resources":{},"service":{"name":"http","port":80,"type":"ClusterIP"},"tolerations":[]}` | Auth app deployment (served at {basePath}/auth) |
 | authApp.extraEnv | string | `nil` | Extra env for the auth container (Kubernetes format) |
 | authApp.image.tag | string | `nil` | Defaults to image.tag (the portal's), then the chart appVersion |
 | authApp.networkpolicy | object | ingress from ingress-nginx and the portal; egress to Kratos, Hydra, Keto and DNS | Network policy for the auth app |
@@ -86,6 +87,21 @@ The chart deploys two apps from the same release:
 | deployment.topologySpreadConstraints | list | `[]` | Configure pod topologySpreadConstraints. |
 | disable_tls | bool | `false` | Reconfigure Ingress to not force TLS |
 | fullnameOverride | string | `""` | String to fully override radar-self-enrolment-ui.fullname template with a string |
+| gatewayAPI.annotations | object | `{}` | Annotations to add to the HTTPRoute |
+| gatewayAPI.enabled | bool | `false` | Enable Gateway API HTTPRoutes (alternative to the ingress). Opt-in: requires the Gateway API CRDs and a Gateway controller. Routes the same paths as the ingress: {basePath}/auth and /_rse_auth to the auth app, {basePath} and /_rse to the portal. |
+| gatewayAPI.filters | list | `[]` | Additional HTTPRoute filters (e.g. RequestHeaderModifier), applied to every rule |
+| gatewayAPI.hostnames | list | `["{{ .Values.server_name }}"]` | Hostnames the HTTPRoutes accept requests for (must intersect the Gateway listener hostnames). String values support Helm templating (tpl). |
+| gatewayAPI.https | object | `{"port":443,"sectionName":""}` | HTTPS listener on the Gateway that the main route attaches to |
+| gatewayAPI.https.port | int | `443` | Listener port (empty attaches to all matching listeners) |
+| gatewayAPI.https.sectionName | string | `""` | Listener sectionName on the Gateway (optional) |
+| gatewayAPI.httpsRedirect | object | `{"enabled":true,"port":80,"sectionName":"","statusCode":301}` | HTTP->HTTPS redirect route (equivalent to nginx force-TLS behaviour) |
+| gatewayAPI.httpsRedirect.enabled | bool | `true` | Enable a second HTTPRoute that 301-redirects HTTP traffic to HTTPS |
+| gatewayAPI.httpsRedirect.port | int | `80` | HTTP listener port on the Gateway to attach the redirect to |
+| gatewayAPI.httpsRedirect.sectionName | string | `""` | Listener sectionName on the Gateway (optional) |
+| gatewayAPI.httpsRedirect.statusCode | int | `301` | Redirect HTTP status code |
+| gatewayAPI.parentRef | object | `{"name":"radar-base-k8s-gateway","namespace":""}` | Parent Gateway that the HTTPRoute attaches to. The Gateway itself is a shared resource and must be created separately (not by this chart). |
+| gatewayAPI.parentRef.name | string | `"radar-base-k8s-gateway"` | Name of the Gateway |
+| gatewayAPI.parentRef.namespace | string | `""` | Namespace of the Gateway (defaults to the release namespace when empty) |
 | github.authToken | string | `""` |  |
 | github.repository | string | `"radar-self-enrolment-definitions"` |  |
 | hpa.enabled | bool | `false` | Enable HPA |

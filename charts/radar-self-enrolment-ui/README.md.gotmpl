@@ -18,6 +18,7 @@ The chart deploys two apps from the same release:
 
 - `backend.mode: direct` (default): the portal gets accounts, tokens and study records from the auth app's internal API, so no platform-backend is needed. `delegate` uses `backend.platformBackendUrl`.
 - The portal service keeps the release's full name, so Hydra's token hook URL (`http://<release>/{basePath}/api/token-hook`) keeps working; the portal forwards it to the auth app. Set `tokenHook.apiKey` to the secret Hydra sends.
+- Routing uses the Ingress, or Gateway API HTTPRoutes with `gatewayAPI.enabled` (same paths; attaches to `gatewayAPI.parentRef`, default `radar-base-k8s-gateway`).
 - The auth app's `/api/internal/*` is not reachable through the ingress; the portal calls the auth service directly with `internalApi.apiKey` (generated if empty).
 
 ### Upgrading from 0.4.x

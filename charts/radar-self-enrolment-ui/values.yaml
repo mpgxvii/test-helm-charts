@@ -80,6 +80,43 @@ disable_tls: false
 # -- The protocol in URIs (https, http)
 advertised_protocol: https
 
+gatewayAPI:
+  # -- Enable Gateway API HTTPRoutes (alternative to the ingress). Opt-in: requires the
+  # Gateway API CRDs and a Gateway controller. Routes the same paths as the ingress:
+  # {basePath}/auth and /_rse_auth to the auth app, {basePath} and /_rse to the portal.
+  enabled: false
+  # -- Annotations to add to the HTTPRoute
+  annotations: {}
+  # -- Parent Gateway that the HTTPRoute attaches to. The Gateway itself is a shared
+  # resource and must be created separately (not by this chart).
+  parentRef:
+    # -- Name of the Gateway
+    name: radar-base-k8s-gateway
+    # -- Namespace of the Gateway (defaults to the release namespace when empty)
+    namespace: ""
+  # -- Hostnames the HTTPRoutes accept requests for (must intersect the Gateway
+  # listener hostnames). String values support Helm templating (tpl).
+  hostnames:
+    - "{{ .Values.server_name }}"
+  # -- HTTPS listener on the Gateway that the main route attaches to
+  https:
+    # -- Listener port (empty attaches to all matching listeners)
+    port: 443
+    # -- Listener sectionName on the Gateway (optional)
+    sectionName: ""
+  # -- Additional HTTPRoute filters (e.g. RequestHeaderModifier), applied to every rule
+  filters: []
+  # -- HTTP->HTTPS redirect route (equivalent to nginx force-TLS behaviour)
+  httpsRedirect:
+    # -- Enable a second HTTPRoute that 301-redirects HTTP traffic to HTTPS
+    enabled: true
+    # -- HTTP listener port on the Gateway to attach the redirect to
+    port: 80
+    # -- Listener sectionName on the Gateway (optional)
+    sectionName: ""
+    # -- Redirect HTTP status code
+    statusCode: 301
+
 ingress:
   # -- Enable ingress controller resource
   enabled: true
@@ -260,6 +297,11 @@ networkpolicy:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: ingress-nginx
+    # Gateway API proxy pods (when gatewayAPI.enabled)
+    - namespaceSelector: {}
+      podSelector:
+        matchLabels:
+          gateway.networking.k8s.io/gateway-name: '{{ .Values.gatewayAPI.parentRef.name }}'
     # Hydra calls the token hook at {basePath}/api/token-hook on this service
     - namespaceSelector:
         matchLabels:
@@ -408,6 +450,11 @@ authApp:
         podSelector:
           matchLabels:
             app.kubernetes.io/name: ingress-nginx
+      # Gateway API proxy pods (when gatewayAPI.enabled)
+      - namespaceSelector: {}
+        podSelector:
+          matchLabels:
+            gateway.networking.k8s.io/gateway-name: '{{ .Values.gatewayAPI.parentRef.name }}'
       - podSelector:
           matchLabels:
             app.kubernetes.io/name: '{{ include "radar-self-enrolment-ui.name" . }}'
