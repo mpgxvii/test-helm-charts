@@ -74,6 +74,10 @@ spec:
           - name: NEXT_PUBLIC_SEP_REDIRECT_URI
             value: {{ tpl .Values.auth.sep.redirectUri . | quote }}
 
+          # Portal: study branding (name, logo, colours) for the sign-in pages
+          - name: PORTAL_INTERNAL_URL
+            value: {{ include "radar-self-enrolment-ui.portal.internalUrl" . | quote }}
+
           # Shared with the portal (internal account API)
           - name: INTERNAL_API_KEY
             valueFrom:

@@ -309,6 +309,11 @@ networkpolicy:
       podSelector:
         matchLabels:
           app.kubernetes.io/name: hydra
+    # The auth app reads study branding from /api/study/{id}/branding
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: '{{ include "radar-self-enrolment-ui.auth.name" . }}'
+          app.kubernetes.io/instance: '{{ .Release.Name }}'
   egress:
   - to:
     # Auth app: internal account API and token hook forwarding
@@ -437,7 +442,7 @@ authApp:
   labels: {}
   annotations: {}
   # -- Network policy for the auth app
-  # @default -- ingress from ingress-nginx and the portal; egress to Kratos, Hydra, Keto and DNS
+  # @default -- ingress from ingress-nginx and the portal; egress to Kratos, Hydra, Keto, the portal and DNS
   networkpolicy:
     policyTypes:
     - Ingress
@@ -479,6 +484,11 @@ authApp:
         podSelector:
           matchLabels:
             app.kubernetes.io/name: keto
+      # Portal: study branding for the sign-in pages
+      - podSelector:
+          matchLabels:
+            app.kubernetes.io/name: '{{ include "radar-self-enrolment-ui.name" . }}'
+            app.kubernetes.io/instance: '{{ .Release.Name }}'
     - to:
       - namespaceSelector:
           matchLabels:

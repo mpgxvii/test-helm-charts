@@ -136,6 +136,10 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
 {{/* In-cluster URL of the auth app, used by the portal */}}
+{{- define "radar-self-enrolment-ui.portal.internalUrl" -}}
+{{- printf "http://%s:%v" (include "common.names.fullname" .) .Values.service.port -}}
+{{- end -}}
+
 {{- define "radar-self-enrolment-ui.auth.internalUrl" -}}
 {{- printf "http://%s:%v" (include "radar-self-enrolment-ui.auth.fullname" .) .Values.authApp.service.port -}}
 {{- end -}}
