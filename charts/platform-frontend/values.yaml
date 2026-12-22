@@ -162,6 +162,17 @@ networkpolicy:
           protocol: TCP
         - port: 443
           protocol: TCP
+    # Hydra public API (auth.tokenUrl: code exchange and token refresh)
+    - to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: "RELEASE_NAMESPACE"
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: hydra
+      ports:
+        - port: 4444
+          protocol: TCP
     - to:
       - namespaceSelector:
           matchLabels:
@@ -185,7 +196,7 @@ api:
 # -- OAuth / Hydra (optional; set if using RADAR-base auth)
 auth:
   authorizationUrl: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra/oauth2/auth"
-  tokenUrl: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra/oauth2/token"
+  tokenUrl: http://radar-hydra-public:4444/oauth2/token
   userinfoUrl: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra/userinfo"
   revocationUrl: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra/oauth2/revoke"
   endSessionUrl: ""
@@ -196,7 +207,7 @@ oauth:
   clientId: "platform_frontend"
   clientSecret: "secret"
   redirectUri: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/api/auth/callback"
-  scopes: "SOURCEDATA.CREATE SOURCETYPE.UPDATE SOURCETYPE.DELETE AUTHORITY.UPDATE MEASUREMENT.DELETE PROJECT.READ PROJECT.UPDATE AUDIT.CREATE USER.DELETE AUTHORITY.DELETE SUBJECT.DELETE"
+  scopes: "SOURCEDATA.CREATE SOURCETYPE.UPDATE SOURCETYPE.DELETE AUTHORITY.UPDATE MEASUREMENT.DELETE PROJECT.READ PROJECT.UPDATE AUDIT.CREATE USER.DELETE AUTHORITY.DELETE SUBJECT.DELETE SUBJECT.READ SUBJECT.UPDATE"
 
 # -- Optional n8n webhooks (AI assistant, suggestions)
 n8n:
