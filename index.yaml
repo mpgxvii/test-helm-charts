@@ -469,6 +469,20 @@ entries:
   platform-backend:
   - apiVersion: v2
     appVersion: 1.0.0
+    created: "2026-12-22T15:52:51.870825909Z"
+    description: Helm chart for Onsentia platform backend (multi-service)
+    digest: eafe038e6e6168132a31c80e6c7729b7d5538f0cb29ee471e4f507f8215de150
+    keywords:
+    - onsentia
+    - platform
+    - microservices
+    name: platform-backend
+    type: application
+    urls:
+    - https://github.com/mpgxvii/test-helm-charts/releases/download/platform-backend-0.3.0/platform-backend-0.3.0.tgz
+    version: 0.3.0
+  - apiVersion: v2
+    appVersion: 1.0.0
     created: "2026-09-21T18:20:11.545621575Z"
     description: Helm chart for Onsentia platform backend (multi-service)
     digest: 281543b4b1bb7d29da7d569f76ce34ee67d969ff8de0309fc2f9b78348678fea
@@ -1744,4 +1758,4 @@ entries:
     urls:
     - https://github.com/mpgxvii/test-helm-charts/releases/download/radar-self-enrolment-ui-0.4.0/radar-self-enrolment-ui-0.4.0.tgz
     version: 0.4.0
-generated: "2026-12-22T15:52:42.864148289Z"
+generated: "2026-12-22T15:52:51.87105604Z"
