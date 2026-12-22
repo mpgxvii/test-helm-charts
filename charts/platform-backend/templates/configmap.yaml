@@ -10,7 +10,7 @@ metadata:
 data:
   {{- if $svc.config.values }}
   config.yaml: |
-{{ toYaml $svc.config.values | nindent 4 }}
+{{ tpl (toYaml $svc.config.values) $root | nindent 4 }}
   {{- else if $svc.config.data }}
   {{- toYaml $svc.config.data | nindent 2 }}
   {{- end }}

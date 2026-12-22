@@ -1,3 +1,8 @@
+# Public host name and protocol; config values may reference them as {{ .Values.server_name }}
+# and {{ .Values.advertised_protocol }} (config values are rendered with tpl).
+server_name: localhost
+advertised_protocol: https
+
 # Global settings
 global:
   nameOverride: ""
@@ -132,6 +137,7 @@ services:
         hydra:
           adminUrl: "http://radar-hydra-admin:4445/admin"
           publicUrl: "http://radar-hydra-public:4444"
+        # Required: auth-service exits on startup if apiKey or any clientSecret is blank. Set in the deployment.
         tokenHook:
           apiKey: ""
         clients:
@@ -149,7 +155,7 @@ services:
             redirectUri: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/study/connect/prmt"
         logging:
           level: "INFO"
-          file: "logs/user-service.log"
+          file: "logs/auth-service.log"
           pattern: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
     extraVolumes: []
     extraVolumeMounts: []
@@ -329,11 +335,12 @@ services:
       enabled: true
       mountPath: /config.yaml
       values:
+        # Client credentials for calls to config-service. Set clientSecret in the deployment.
         serviceAuth:
-          clientId: data-service-client
-          clientSecret: your-client-secret-here
+          clientId: platform_backend
+          clientSecret: secret
           tokenEndpoint: http://hydra-public:4444/hydra/oauth2/token
-          scope: service-api
+          scope: SOURCEDATA.CREATE SOURCETYPE.UPDATE SOURCETYPE.DELETE AUTHORITY.UPDATE MEASUREMENT.DELETE PROJECT.READ AUDIT.CREATE USER.DELETE AUTHORITY.DELETE SUBJECT.DELETE MEASUREMENT.UPDATE SOURCEDATA.UPDATE SUBJECT.READ USER.UPDATE SOURCETYPE.CREATE AUTHORITY.READ USER.CREATE SOURCE.CREATE SOURCE.READ SUBJECT.CREATE ROLE.UPDATE ROLE.READ MEASUREMENT.READ PROJECT.UPDATE PROJECT.DELETE ROLE.DELETE SOURCE.DELETE SOURCETYPE.READ ROLE.CREATE SOURCEDATA.DELETE SUBJECT.UPDATE SOURCE.UPDATE PROJECT.CREATE AUDIT.READ MEASUREMENT.CREATE AUDIT.DELETE AUDIT.UPDATE AUTHORITY.CREATE USER.READ SOURCEDATA.READ
         dataSource:
           type: grafana
         grafana:
@@ -347,7 +354,7 @@ services:
           username: data-service
         bigquery:
           projectId: radar-armt-notification
-          dataset: ""
+          dataset: analytics_180955751
           observationTable: observation
           credentialsPath: /etc/data-service/service-account.json
           tables:
@@ -359,55 +366,34 @@ services:
               extraColumns:
                 - questionnaireName
               description: Questionnaires finished within 60 days per subject/project
+          # Questionnaire completions per participant/day (schedule view). event_timestamp is INTEGER microseconds.
+          questionnaireCompletions:
+            table: questionnaires_finished_60_days
+            projectColumn: projectId
+            subjectColumn: subjectId
+            questionnaireColumn: questionnaireName
+            timestampColumn: event_timestamp
+            timestampUnit: micros
+            maxRangeDays: 366
+        # radar-gateway for sending data to Kafka topics
+        radarGateway:
+          baseUrl: http://radar-gateway:8080/kafka
+        # Schema registry for Avro schema ids (questionnaire responses)
+        schemaRegistry:
+          baseUrl: http://cp-schema-registry:8081
+          cacheTtlMinutes: 60
+        # Questionnaire responses from the self-enrolment UI
+        questionnaireResponses:
+          topic: questionnaire_response
+          sourceId: selfenrolmentui
+        # Per-project metric selections (study definition `metrics`), the only source of metrics:
+        # a project without a selection has no metrics
+        configService:
+          baseUrl: http://platform-backend-config-service:80/config-service
+          cacheTtlSeconds: 300
         limits:
           maxTimeRangeDays: 90
           maxDataPoints: 10000
-        metrics:
-          - name: steps
-            sourceName: fitbit
-            topicName: connect_fitbit_intraday_steps
-            description: Steps from Fitbit device
-          - name: heartrate
-            sourceName: fitbit
-            topicName: connect_fitbit_intraday_heart_rate
-            description: Heart rate from Fitbit device
-          - name: restingHeartRate
-            sourceName: fitbit
-            topicName: connect_fitbit_resting_heart_rate
-            description: Resting heart rate from Fitbit device
-          - name: steps
-            sourceName: oura
-            topicName: connect_oura_motion_count
-            description: Steps/motion count from Oura ring
-          - name: heartrate
-            sourceName: oura
-            topicName: connect_oura_heart_rate
-            description: Heart rate from Oura ring
-          - name: heartRateVariability
-            sourceName: oura
-            topicName: connect_oura_heart_rate_variability
-            description: Heart rate variability from Oura ring
-          - name: steps
-            sourceName: garmin
-            topicName: android_garmin_generic_steps
-            description: Steps from Garmin device
-          - name: heartrate
-            sourceName: garmin
-            topicName: android_garmin_generic_heart_rate
-            description: Heart rate from Garmin device
-          - name: steps
-            sourceName: apple
-            topicName: active_apple_healthkit_steps
-            description: Steps from Apple HealthKit
-          - name: heartrate
-            sourceName: apple
-            topicName: active_apple_healthkit_heart_rate
-            description: Heart rate from Apple HealthKit
-          - name: cocaineUse
-            sourceName: questionnaire
-            category: "8PM Survey"
-            variable: fixedq1a
-            description: Cocaine use from 8PM Survey questionnaire
     bigqueryServiceAccount: {}
     # bigqueryServiceAccount:
     #   type: service_account
@@ -484,6 +470,10 @@ services:
           baseUrl: "http://radar-rest-sources-backend:8080"
           timeoutSeconds: 5
           maxRetries: 3
+        # Device catalog (study-definitions shared/device-profiles.json)
+        configService:
+          baseUrl: http://platform-backend-config-service:80/config-service
+          cacheTtlSeconds: 300
     extraVolumes: []
     extraVolumeMounts: []
 
@@ -537,7 +527,25 @@ services:
           github:
             enabled: true
             baseUrl: "https://raw.githubusercontent.com/Onsentia/study-definitions/main"
+            owner: "Onsentia"
+            repo: "study-definitions"
+            branch: "main"
+            # GitHub token; set in the deployment
             token: ""
+            # Questionnaire bodies (aRMT definitions)
+            questionnaireRepoOwner: "Onsentia"
+            questionnaireRepo: "RADAR-REDCap-aRMT-Definitions"
+            questionnaireRepoBranch: "master"
+            # aRMT protocols
+            protocolRepoOwner: "Onsentia"
+            protocolRepo: "RADAR-aRMT-protocols"
+            protocolRepoBranch: "master"
+            # Self-enrolment definitions (landingpage.json + protocol.json per project)
+            enrolmentRepoOwner: "Onsentia"
+            enrolmentRepo: "radar-self-enrolment-definitions"
+            enrolmentRepoBranch: "main"
+            # Seconds a fetched file is served before revalidating with GitHub
+            cacheTtlSeconds: 30
           appConfig:
             enabled: false
             basePath: "/etc/onsentia/study-config"
@@ -547,6 +555,12 @@ services:
             username: ""
             password: ""
           order: ["github", "appConfig", "db"]
+        # Lists fields of device topics for metric selection; empty disables it
+        schemaRegistry:
+          baseUrl: http://cp-schema-registry:8081
+          cacheTtlMinutes: 360
+        metricCatalog:
+          armtCacheTtlMinutes: 10
     extraVolumes: []
     extraVolumeMounts: []
 
