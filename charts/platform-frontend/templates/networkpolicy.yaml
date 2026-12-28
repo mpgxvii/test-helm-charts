@@ -1,5 +1,10 @@
 {{- if .Values.networkpolicy -}}
-{{- $npYaml := toYaml .Values.networkpolicy | replace "RELEASE_NAMESPACE" .Release.Namespace }}
+{{- $np := deepCopy .Values.networkpolicy }}
+{{- /* Let the platform reach the assistant's n8n webhook */}}
+{{- if and .Values.n8n.webhookUrl .Values.n8n.egress }}
+{{- $_ := set $np "egress" (concat ($np.egress | default list) .Values.n8n.egress) }}
+{{- end }}
+{{- $npYaml := toYaml $np | replace "RELEASE_NAMESPACE" .Release.Namespace }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

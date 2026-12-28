@@ -164,6 +164,17 @@ networkpolicy:
           protocol: TCP
         - port: 443
           protocol: TCP
+    # Hydra public API (auth.tokenUrl: code exchange and token refresh)
+    - to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: "RELEASE_NAMESPACE"
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: hydra
+      ports:
+        - port: 4444
+          protocol: TCP
     - to:
       - namespaceSelector:
           matchLabels:
@@ -187,7 +198,7 @@ api:
 # -- OAuth / Hydra (optional; set if using RADAR-base auth)
 auth:
   authorizationUrl: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra/oauth2/auth"
-  tokenUrl: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra/oauth2/token"
+  tokenUrl: http://radar-hydra-public:4444/oauth2/token
   userinfoUrl: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra/userinfo"
   revocationUrl: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/hydra/oauth2/revoke"
   endSessionUrl: ""
@@ -198,7 +209,7 @@ oauth:
   clientId: "platform_frontend"
   clientSecret: "secret"
   redirectUri: "{{ .Values.advertised_protocol }}://{{ .Values.server_name }}/{{ .Values.basePath }}/api/auth/callback"
-  scopes: "SOURCEDATA.CREATE SOURCETYPE.UPDATE SOURCETYPE.DELETE AUTHORITY.UPDATE MEASUREMENT.DELETE PROJECT.READ PROJECT.UPDATE AUDIT.CREATE USER.DELETE AUTHORITY.DELETE SUBJECT.DELETE"
+  scopes: "SOURCEDATA.CREATE SOURCETYPE.UPDATE SOURCETYPE.DELETE AUTHORITY.UPDATE MEASUREMENT.DELETE PROJECT.READ PROJECT.CREATE PROJECT.UPDATE ORGANIZATION.READ SOURCETYPE.READ AUDIT.CREATE USER.DELETE AUTHORITY.DELETE SUBJECT.DELETE SUBJECT.READ SUBJECT.UPDATE"
 
 # -- The assistant (the chat on project pages) sends its requests to one n8n webhook. Leave webhookUrl empty to run
 # without it: the assistant then says it isn't set up. See platform-frontend/n8n/README.md for the workflow.
@@ -212,6 +223,23 @@ n8n:
   # -- Name of an existing secret holding the webhook secret instead (key below)
   existingSecret: ""
   existingSecretKey: "n8nWebhookSecret"
+  # -- Network policy rules letting the platform reach n8n (added to networkpolicy.egress when webhookUrl is set).
+  # Needed unless n8n is in this namespace on port 80 or 443. For example, n8n in its own namespace on its usual port:
+  #   - to:
+  #     - namespaceSelector:
+  #         matchLabels:
+  #           kubernetes.io/metadata.name: n8n
+  #     ports:
+  #       - port: 5678
+  #         protocol: TCP
+  # or n8n outside the cluster over HTTPS:
+  #   - to:
+  #     - ipBlock:
+  #         cidr: 0.0.0.0/0
+  #     ports:
+  #       - port: 443
+  #         protocol: TCP
+  egress: []
   # -- How long the platform waits for n8n, in ms (N8N_AI_TIMEOUT_MS). Any proxy in front of n8n must allow as long
   timeoutMs: 300000
 

@@ -47,6 +47,7 @@ helm install platform-frontend ./chart/platform-frontend -f my-values.yaml --nam
 | n8n.webhookSecret | string | `""` | Optional shared secret sent as X-Platform-Secret (stored in the chart's secret) |
 | n8n.existingSecret | string | `""` | Existing secret with the webhook secret instead (key `n8n.existingSecretKey`) |
 | n8n.timeoutMs | int | `300000` | How long the platform waits for n8n (N8N_AI_TIMEOUT_MS) |
+| n8n.egress | list | `[]` | Network policy rules to reach n8n (needed unless n8n is in this namespace on port 80/443) |
 | livenessProbe.enabled | bool | `true` | Enable liveness probe |
 | readinessProbe.enabled | bool | `true` | Enable readiness probe |
 | startupProbe.enabled | bool | `true` | Enable startup probe |
@@ -67,7 +68,8 @@ Set `auth.authorizationUrl`, `auth.tokenUrl`, `auth.userinfoUrl`, and `oauth.cli
 The chat on project pages sends its requests to one n8n webhook. Import the workflow from
 `platform-frontend/n8n/ai-workflow.json` into n8n, activate it, and set `n8n.webhookUrl` to its production URL (a
 cluster address works: only the platform's server calls it). `n8n.webhookSecret` is optional and must match the
-webhook's Header Auth credential. The old `n8n.webhookAiAssistantUrl`, `n8n.webhookSuggestionsUrl` and `openrouter.*`
+webhook's Header Auth credential. The network policy only lets the platform call this namespace on ports 80/443:
+add `n8n.egress` rules for n8n elsewhere (examples in values.yaml). The old `n8n.webhookAiAssistantUrl`, `n8n.webhookSuggestionsUrl` and `openrouter.*`
 values are gone.
 
 ## Building the image
