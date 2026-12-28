@@ -42,6 +42,11 @@ helm install platform-frontend ./chart/platform-frontend -f my-values.yaml --nam
 | secret.enabled | bool | `true` | Create secret for cookie/CSRF |
 | ingress.enabled | bool | `true` | Create Ingress |
 | ingress.path | string | `"/platform(/\|$)(.*)"` | Ingress path |
+| ingress.annotations | object | cert-manager issuer, `proxy-body-size: 20m` | Ingress annotations (uploads of up to 15 MB need the body size) |
+| n8n.webhookUrl | string | `""` | The assistant's n8n webhook (N8N_AI_WEBHOOK_URL); empty: the assistant isn't set up |
+| n8n.webhookSecret | string | `""` | Optional shared secret sent as X-Platform-Secret (stored in the chart's secret) |
+| n8n.existingSecret | string | `""` | Existing secret with the webhook secret instead (key `n8n.existingSecretKey`) |
+| n8n.timeoutMs | int | `300000` | How long the platform waits for n8n (N8N_AI_TIMEOUT_MS) |
 | livenessProbe.enabled | bool | `true` | Enable liveness probe |
 | readinessProbe.enabled | bool | `true` | Enable readiness probe |
 | startupProbe.enabled | bool | `true` | Enable startup probe |
@@ -56,6 +61,14 @@ Probes default to `GET /<basePath>/api/health`. If your app does not expose this
 ### OAuth / backend
 
 Set `auth.authorizationUrl`, `auth.tokenUrl`, `auth.userinfoUrl`, and `oauth.clientId` / `oauth.clientSecret` / `oauth.redirectUri` to match your RADAR-base Hydra and Management Portal setup. Set `backendApiBaseUrl` or `api.backendBaseUrl` if the server-side API base URL differs from the public URL.
+
+### The assistant (n8n)
+
+The chat on project pages sends its requests to one n8n webhook. Import the workflow from
+`platform-frontend/n8n/ai-workflow.json` into n8n, activate it, and set `n8n.webhookUrl` to its production URL (a
+cluster address works: only the platform's server calls it). `n8n.webhookSecret` is optional and must match the
+webhook's Header Auth credential. The old `n8n.webhookAiAssistantUrl`, `n8n.webhookSuggestionsUrl` and `openrouter.*`
+values are gone.
 
 ## Building the image
 

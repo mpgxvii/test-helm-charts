@@ -87,23 +87,19 @@ spec:
                 key: secretsCSRFCookie
           - name: CSRF_COOKIE_NAME
             value: {{ .Values.config.csrfCookieName | quote }}
-          # Optional n8n webhooks
-          {{- if .Values.n8n.webhookAiAssistantUrl }}
-          - name: NEXT_N8N_WEBHOOK_AI_ASSISTANT_URL
-            value: {{ tpl .Values.n8n.webhookAiAssistantUrl . | quote }}
+          # The assistant's n8n webhook (optional)
+          {{- if .Values.n8n.webhookUrl }}
+          - name: N8N_AI_WEBHOOK_URL
+            value: {{ tpl .Values.n8n.webhookUrl . | quote }}
+          - name: N8N_AI_TIMEOUT_MS
+            value: {{ .Values.n8n.timeoutMs | quote }}
+          {{- if or .Values.n8n.existingSecret .Values.n8n.webhookSecret }}
+          - name: N8N_AI_WEBHOOK_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: {{ .Values.n8n.existingSecret | default (include "platform-frontend.secretname" .) }}
+                key: {{ if .Values.n8n.existingSecret }}{{ .Values.n8n.existingSecretKey }}{{ else }}n8nWebhookSecret{{ end }}
           {{- end }}
-          {{- if .Values.n8n.webhookSuggestionsUrl }}
-          - name: NEXT_N8N_WEBHOOK_SUGGESTIONS_URL
-            value: {{ tpl .Values.n8n.webhookSuggestionsUrl . | quote }}
-          {{- end }}
-          # Optional OpenRouter (set openrouter.apiKey in values or use deployment.extraEnv with a secret)
-          {{- if .Values.openrouter.apiKey }}
-          - name: OPENROUTER_API_KEY
-            value: {{ .Values.openrouter.apiKey | quote }}
-          {{- end }}
-          {{- if .Values.openrouter.model }}
-          - name: OPENROUTER_MODEL
-            value: {{ .Values.openrouter.model | quote }}
           {{- end }}
           {{- if .Values.deployment.extraEnv }}
           {{- toYaml .Values.deployment.extraEnv | nindent 10 }}
