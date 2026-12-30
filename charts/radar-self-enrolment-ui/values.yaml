@@ -397,9 +397,11 @@ backend:
 internalApi:
   apiKey: ""
 
-# -- Hydra token hook. Hydra calls {basePath}/api/token-hook on the portal service,
-# which forwards to the auth app. Set apiKey to the secret Hydra's token_hook
-# config sends; leave empty if Hydra does not use a token hook.
+# -- Hydra token hook (required: it builds every token's claims). Hydra calls
+# {basePath}/api/token-hook on the portal service, which forwards to the auth app.
+# Set apiKey to the key Hydra's token_hook sends (radar-hydra's token_hook.api_key).
+# The auth app also signs registrations with it for Kratos's registration guard, so
+# joining a study doesn't work without it.
 tokenHook:
   apiKey: ""
 
@@ -442,7 +444,7 @@ authApp:
   labels: {}
   annotations: {}
   # -- Network policy for the auth app
-  # @default -- ingress from ingress-nginx and the portal; egress to Kratos, Hydra, Keto, the portal and DNS
+  # @default -- ingress from ingress-nginx, the portal and Kratos (registration guard); egress to Kratos, Hydra, Keto, the portal and DNS
   networkpolicy:
     policyTypes:
     - Ingress
@@ -464,6 +466,13 @@ authApp:
           matchLabels:
             app.kubernetes.io/name: '{{ include "radar-self-enrolment-ui.name" . }}'
             app.kubernetes.io/instance: '{{ .Release.Name }}'
+      # Kratos: the registration guard hook (/api/registration-guard)
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: '{{ .Release.Namespace }}'
+        podSelector:
+          matchLabels:
+            app.kubernetes.io/name: kratos
     egress:
     - to:
       - namespaceSelector:
